@@ -4,7 +4,13 @@ Catch missing translations and timing errors before publishing a video.
 This offline Node.js CLI checks one UTF-8 SRT file per requested language.
 It only reads subtitles. The video path supplies the filename stem, so you can run checks before rendering.
 
-## Try it
+[Open the subtitle checker · 자막 검사 시작](https://hanabcde2.github.io/srt-sidecheck/) · [Offline downloads](https://github.com/hanabcde2/srt-sidecheck/releases/latest) · [Share feedback](https://github.com/hanabcde2/srt-sidecheck/issues/new?template=feedback.md) · [Contribute](CONTRIBUTING.md)
+
+Try the built-in example. Cue 2 starts at 1.8 seconds while cue 1 ends at 2 seconds. Then drop one or more SRT files to check your own export. Files are processed in your browser. To check for missing languages, use the command line below.
+
+설치 없이 위 링크에서 시간 겹침 예제를 눌러 보세요. 자막 파일을 끌어 놓으면 브라우저에서 바로 검사합니다. 인터넷 없이 쓰려면 배포본에서 HTML 파일을 내려받아 열면 됩니다.
+
+## Command line
 
 Use Node.js 22 or later. No npm install is needed.
 

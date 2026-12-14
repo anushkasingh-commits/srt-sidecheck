@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>SRT Sidecheck · 자막 검사</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:5vh 6vw;max-width:950px;font:17px/1.55 system-ui,sans-serif;background:#f4f5ef;color:#162d32}
+nav,footer,.controls{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+nav{border-bottom:2px solid;padding-bottom:16px}strong{letter-spacing:2px}
+h1{font-size:clamp(32px,6vw,56px);line-height:1.12;letter-spacing:-.04em;margin:48px 0 16px}
+button,input{font:inherit;border:1px solid #48645c;background:white;color:inherit;border-radius:8px;padding:9px 15px}
+button,.drop{cursor:pointer;font-weight:600}button:hover,.drop:hover,.active{background:#d3f3df}
+.drop{display:grid;place-items:center;text-align:center;border:2px dashed #387866;background:#e4f5ec;border-radius:16px;padding:42px 10px;margin:24px 0}
+.drop:focus-within{outline:3px solid #13665e}
+#files{position:absolute;opacity:0;width:1px;height:1px}
+input[type=number]{width:8em}
+article{background:white;border-left:5px solid #137654;margin:12px 0;padding:16px;overflow-wrap:anywhere}
+.bad{border-color:#b03e20;color:#842f18}
+a{color:#07594f}footer{border-top:1px solid #9aaea6;margin-top:36px;padding-top:18px;font-size:15px}
+</style>
+<nav><strong>SRT / SIDECHECK</strong><button id="lang">한국어</button></nav>
+<h1 id="heading"></h1><p id="intro"></p>
+<label class="drop" id="drop"><input id="files" type="file" accept=".srt" multiple><span id="pick"></span></label>
+<div class="controls"><label><span id="duration"></span> <input id="limit" type="number" step="any" min="0.001" placeholder="90.5"></label>
+<button id="sample"></button></div>
+<section aria-live="polite" id="results"></section>
+<footer><a href="https://github.com/hanabcde2/srt-sidecheck">GitHub · CLI</a>
+<a id="feedback" href="https://github.com/hanabcde2/srt-sidecheck/issues/new?template=feedback.md"></a></footer>
+<script>
+const timing = /^(\d{2,}):([0-5]\d):([0-5]\d),(\d{3})\s+-->\s+(\d{2,}):([0-5]\d):([0-5]\d),(\d{3})$/;
+
+function milliseconds([hours, minutes, seconds, ms]) {
+  return ((hours * 60 + minutes) * 60 + seconds) * 1000 + ms;
+}
+
+function validate(text, limit = Infinity) {
+  const errors = [];
+  const content = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  if (!content) return { cues: 0, errors: ['Empty subtitle file'] };
+  const blocks = content.split(/\n(?:[ \t]*\n)+/);
+  let lastEnd = 0;
+  let cues = 0;
+  for (const [index, block] of blocks.entries()) {
+    const [number, range, ...lines] = block.split('\n');
+    const report = message => errors.push('Block ' + (index + 1) + ': ' + message);
+    if (!/^\d+$/.test(number)) report('Expected numeric cue ID');
+    const match = timing.exec(range?.trim() ?? '');
+    if (!match) {
+      report('Invalid timestamp range');
+      continue;
+    }
+    cues++;
+    const values = match.slice(1).map(Number);
+    const start = milliseconds(values);
+    const end = milliseconds(values.slice(4));
+    if (start >= end) report('End must be after start');
+    if (start < lastEnd) report('Overlap or out-of-order cue');
+    if (end > limit) report('Ends after video duration');
+    if (!lines.join('').trim()) report('Missing subtitle text');
+    if (lines.some(line => timing.test(line.trim()))) report('Missing blank line between cues');
+    lastEnd = Math.max(lastEnd, end);
+  }
+  return { cues, errors };
+}
+const el = id => document.getElementById(id);
+let ko = navigator.language.startsWith('ko');
+let rows = [];
+let request = 0;
+const tr = (en, kr) => ko ? kr : en;
+const messages = {
+  'Empty subtitle file':'빈 자막 파일입니다',
+  'Expected numeric cue ID':'자막 번호를 확인하세요',
+  'Invalid timestamp range':'시간 형식을 확인하세요',
+  'End must be after start':'종료 시간이 시작 시간보다 늦어야 합니다',
+  'Overlap or out-of-order cue':'이전 자막과 시간이 겹치거나 순서가 바뀌었습니다',
+  'Ends after video duration':'영상 길이를 넘습니다',
+  'Missing subtitle text':'자막 내용이 없습니다',
+  'Missing blank line between cues':'자막 사이에 빈 줄이 없습니다'
+};
+function render(){
+  document.documentElement.lang = ko ? 'ko' : 'en';
+  el('lang').textContent = tr('한국어','English');
+  el('heading').textContent = tr('Check your subtitles before export.','내보내기 전, 자막을 확인하세요.');
+  el('intro').textContent = tr('Find overlaps, empty cues and timing errors. UTF-8 SRT files stay in your browser.','시간 겹침, 빈 자막, 시간 오류를 찾습니다. UTF-8 SRT 파일은 브라우저 안에서만 처리합니다.');
+  el('pick').textContent = tr('Drop .srt files here or click to browse','.srt 파일을 끌어다 놓거나 클릭해서 선택하세요');
+  el('duration').textContent = tr('Video seconds (optional)','영상 길이 (초, 선택)');
+  el('sample').textContent = tr('Try an overlap example','시간 겹침 예제 보기');
+  el('feedback').textContent = tr('Share feedback on GitHub','GitHub에 사용 후기 남기기');
+  const output = el('results');
+  output.replaceChildren();
+  const input = el('limit');
+  if (!input.validity.valid) {
+    output.textContent = tr('Enter a positive duration.','영상 길이는 양수로 입력하세요.');
+    return;
+  }
+  for(const row of rows){
+    const card = document.createElement('article');
+    const {cues, errors} = row.error ? {cues:0, errors:[tr('Choose a readable UTF-8 .srt file.','읽을 수 있는 UTF-8 .srt 파일을 선택하세요.')]} : validate(row.text,input.value ? input.valueAsNumber*1000 : Infinity);
+    card.className = errors.length ? 'bad' : '';
+    card.textContent = row.name+' · '+cues+tr(' cues','개 자막')+' · '+(errors.length ? errors.length+tr(' issues','개 오류') : tr('Passed','통과'));
+    for (const message of errors.slice(0,50)){
+      const line = document.createElement('div');
+      const parts = message.split(': ');
+      line.textContent = ko ? (parts.length>1 ? parts[0].replace('Block ','구간 ')+' · ' : '')+(messages[parts.at(-1)] || parts.at(-1)) : message;
+      card.append(line);
+    }
+    if(errors.length>50) card.append(tr('Showing first 50 issues.','처음 50개만 표시합니다.'));
+    output.append(card);
+  }
+}
+async function read(files){
+  const token = ++request;
+  const loaded = await Promise.all(Array.from(files, async file=>{
+    try{
+      if(!/\.srt$/i.test(file.name)) return {name:file.name,error:true};
+      return {name:file.name,text:new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())};
+    }catch{return {name:file.name,error:true}}
+  }));
+  if(token===request){rows=loaded;render()}
+}
+el('files').onchange=e=>read(e.target.files);
+el('drop').ondragover=e=>{e.preventDefault();el('drop').classList.add('active')};
+el('drop').ondragleave=()=>el('drop').classList.remove('active');
+el('drop').ondrop=e=>{e.preventDefault();el('drop').ondragleave();read(e.dataTransfer.files)};
+el('lang').onclick=()=>{ko=!ko;render()};
+el('limit').oninput=render;
+el('sample').onclick=()=>{
+  request++;
+  el('files').value='';
+  el('limit').value='';
+  rows=[{name:'demo.srt',text:'1\n00:00:00,000 --> 00:00:02,000\nA\n\n2\n00:00:01,800 --> 00:00:03,000\nB'}];
+  render();
+};
+render();
+</script>
+</html>
