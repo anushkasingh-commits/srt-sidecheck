@@ -28,7 +28,19 @@ for (const [message, source] of [
 test('reports the exact duration of a cue overlap', () => {
   const overlapping = '2\n00:00:01,800 --> 00:00:03,000\nWorld';
   assert.deepEqual(validate(cue.replace('01,000', '02,000') + '\n\n' + overlapping).errors, [
-    'Block 2: Overlaps previous cue by 200 ms',
+    'Block 2: Overlaps Block 1 by 200 ms',
+  ]);
+});
+
+test('reports exact intersection against furthest-ending cue across multiple nested cues', () => {
+  const source = [
+    '1\n00:00:00,000 --> 00:00:05,000\nFirst',
+    '2\n00:00:01,000 --> 00:00:02,000\nSecond',
+    '3\n00:00:03,000 --> 00:00:04,000\nThird',
+  ].join('\n\n');
+  assert.deepEqual(validate(source).errors, [
+    'Block 2: Overlaps Block 1 by 1000 ms',
+    'Block 3: Overlaps Block 1 by 1000 ms',
   ]);
 });
 

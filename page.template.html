@@ -70,8 +70,8 @@ function render(){
     for (const message of errors.slice(0,50)){
       const line = document.createElement('div');
       const parts = message.split(': ');
-      const overlap = parts.at(-1).match(/^Overlaps previous cue by (\d+) ms$/);
-      const translated = overlap ? `이전 자막과 ${overlap[1]}ms 겹칩니다` : messages[parts.at(-1)] || parts.at(-1);
+      const overlap = parts.at(-1).match(/^Overlaps Block (\d+) by (\d+) ms$/);
+      const translated = overlap ? `구간 ${overlap[1]} 시간과 ${overlap[2]}ms 겹칩니다` : messages[parts.at(-1)] || parts.at(-1);
       line.textContent = ko ? (parts.length>1 ? parts[0].replace('Block ','구간 ')+' · ' : '')+translated : message;
       card.append(line);
     }
